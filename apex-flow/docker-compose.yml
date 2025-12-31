@@ -1,0 +1,32 @@
+services:
+  # Наше приложение (Backend + Frontend server)
+  app:
+    build: .             # Строить из текущей папки (используя Dockerfile)
+    container_name: apex-app
+    ports:
+      - "8080:8080"      # Прокидываем порт наружу
+    environment:
+      - DB_HOST=postgres # Имя хоста базы внутри сети Docker
+      - DB_USER=user
+      - DB_PASSWORD=password
+      - DB_NAME=apex_db
+      - DB_PORT=5432
+    depends_on:
+      - postgres         # Ждать запуска базы
+    restart: always
+
+  # База данных
+  postgres:
+    image: postgres:15
+    container_name: apex-postgres
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: apex_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data # Сохранять данные при перезапуске
+
+volumes:
+  pgdata:

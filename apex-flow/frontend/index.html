@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>ApexFlow Exchange</title>
+    <script src="https://unpkg.com/lightweight-charts@4.1.1/dist/lightweight-charts.standalone.production.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #0f0f0f; color: #e0e0e0; padding: 20px; margin: 0; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        .box { background: #1e1e1e; padding: 20px; margin-bottom: 20px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); border: 1px solid #2a2a2a; }
+        #chart-container { width: 100%; height: 500px; position: relative; background: #131722; border-radius: 8px; overflow: hidden; }
+        input, select { padding: 12px; margin: 5px 0; width: 100%; box-sizing: border-box; background: #2c2c2c; border: 1px solid #444; color: white; border-radius: 4px; }
+        input:disabled { background: #1a1a1a; color: #555; }
+        button { padding: 12px; width: 100%; border: none; cursor: pointer; border-radius: 4px; font-weight: bold; margin-top: 5px; transition: 0.2s; }
+        .btn-primary { background: #007bff; color: white; }
+        .btn-success { background: #28a745; color: white; }
+        .btn-warning { background: #ffc107; color: #000; }
+        .btn-danger { background: #dc3545; color: white; padding: 5px; font-size: 0.8em; width: auto; }
+        .btn-withdraw { background: #444; color: #fff; width: auto; padding: 5px 15px; font-size: 0.8em; }
+        button:hover { opacity: 0.8; }
+        .row { display: flex; gap: 20px; }
+        .col { flex: 1; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9em; }
+        th { text-align: left; color: #888; padding: 5px; border-bottom: 1px solid #444; }
+        td { padding: 5px; border-bottom: 1px solid #333; }
+        #auth-section, #trade-section { display: none; }
+        .fee-info { font-size: 0.85em; color: #aaa; margin: 5px 0 10px 2px; }
+        #fee-amount { color: #ffc107; font-weight: bold; }
+        
+        /* Стиль для контейнера стоп-цены */
+        #stop-price-container { 
+            display: none; 
+            border: 1px dashed #ffc107; 
+            padding: 10px; 
+            border-radius: 8px; 
+            margin: 10px 0; 
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 20px;">
+        <h1>ApexFlow 🚀 BTC/USD</h1>
+        <button id="logout-btn" onclick="logout()" style="width: auto; background: #333; color: white; display:none; padding: 5px 15px;">Выйти</button>
+    </div>
+
+    <div id="auth-section" class="box" style="display: block; max-width: 400px; margin: 50px auto;">
+        <h2 style="text-align: center;">Вход</h2>
+        <input type="email" id="email" placeholder="Email" value="trader@apex.com">
+        <input type="password" id="password" placeholder="Пароль" value="pass123">
+        <button class="btn-primary" onclick="login()">Войти</button>
+        <p id="login-msg" style="color: #ff4444; text-align: center; margin-top: 10px;"></p>
+    </div>
+
+    <div id="trade-section">
+        <div class="box">
+            <h3 style="margin-top:0;">📈 График цены (1m)</h3>
+            <div id="chart-container"></div>
+        </div>
+
+        <div class="row">
+            <div class="col">
+                <div class="box">
+                    <h3>💰 Кошелек</h3>
+                    <div id="balance-display" style="font-size: 1.1em; margin-bottom: 15px; font-weight: bold;">Загрузка...</div>
+                    <div style="display: flex; gap: 10px; align-items: center;">
+                        <button class="btn-success" onclick="deposit('USD', 10000)">+ $10k</button>
+                        <button class="btn-warning" onclick="deposit('BTC', 1)">+ 1 BTC</button>
+                        <button class="btn-withdraw" onclick="withdraw()">📤 Вывести</button>
+                    </div>
+                </div>
+
+                <div class="box">
+                    <h3>⚡ Создать Ордер</h3>
+                    <select id="side" onchange="calculateFee()">
+                        <option value="buy">🟢 Купить</option>
+                        <option value="sell">🔴 Продать</option>
+                    </select>
+                    
+                    <select id="order-type" onchange="handleTypeChange()">
+                        <option value="limit">Limit (Лимитный)</option>
+                        <option value="market">Market (Рыночный)</option>
+                        <option value="stop_loss">Stop-Loss (Стоп)</option>
+                    </select>
+
+                    <div id="stop-price-container">
+                        <label style="font-size: 0.8em; color: #ffc107; font-weight: bold;">Trigger Price (Стоп-цена):</label>
+                        <input type="number" id="stop_price" placeholder="Активировать при цене...">
+                        <small style="color: #888; display: block; margin-top: 4px;">Ордер станет рыночным при достижении этой цены</small>
+                    </div>
+
+                    <input type="number" id="price" placeholder="Цена исполнения (USD)" oninput="calculateFee()">
+                    <input type="number" id="amount" placeholder="Количество (BTC)" oninput="calculateFee()">
+                    
+                    <div class="fee-info">
+                        Комиссия (0.1%): <span id="fee-amount">0.00000000</span> <span id="fee-currency">BTC</span>
+                    </div>
+
+                    <button class="btn-primary" id="order-btn" onclick="placeOrder()">Отправить ордер</button>
+                </div>
+
+                <div class="box">
+                    <h3>📑 Мои активные ордера</h3>
+                    <table id="my-orders-table">
+                        <thead>
+                            <tr><th>Тип</th><th>Цена</th><th>Объем</th><th>Действие</th></tr>
+                        </thead>
+                        <tbody id="my-orders-body"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="col">
+                <div class="box">
+                    <h3>📖 Стакан</h3>
+                    <div style="display: flex; gap: 20px;">
+                        <div style="flex: 1;"><h4 style="color:#0f0; margin: 5px 0;">Покупают</h4><table id="bids-table"></table></div>
+                        <div style="flex: 1;"><h4 style="color:#f44; margin: 5px 0;">Продают</h4><table id="asks-table"></table></div>
+                    </div>
+                </div>
+                <div class="box">
+                    <h3>Последние сделки</h3>
+                    <table>
+                        <thead><tr><th>Цена</th><th>Объем</th></tr></thead>
+                        <tbody id="trades-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const API_URL = "http://localhost:8080";
+    const WS_URL = "ws://localhost:8080/ws";
+    let token = localStorage.getItem("apex_token");
+    let socket;
+    
+    let chart, candleSeries, volumeSeries;
+    let currentCandle = null;
+
+    window.onload = () => {
+        if (token) { showTradeInterface(); } 
+        else { document.getElementById('auth-section').style.display = 'block'; }
+    };
+
+    // Переключение видимости стоп-цены и блокировка полей
+    function handleTypeChange() {
+        const type = document.getElementById('order-type').value;
+        const stopContainer = document.getElementById('stop-price-container');
+        const priceInput = document.getElementById('price');
+        const btn = document.getElementById('order-btn');
+
+        // Сброс настроек
+        stopContainer.style.display = 'none';
+        priceInput.disabled = false;
+        priceInput.placeholder = "Цена исполнения (USD)";
+        btn.className = "btn-primary";
+
+        if (type === 'stop_loss') {
+            stopContainer.style.display = 'block';
+            priceInput.disabled = true; // MVP: Stop-Loss активирует Market
+            priceInput.placeholder = "Исполнение по рынку";
+            btn.className = "btn-warning";
+            btn.innerText = "Создать Stop-Loss";
+        } else if (type === 'market') {
+            priceInput.disabled = true;
+            priceInput.placeholder = "По лучшей цене рынка";
+            btn.innerText = "Купить/Продать по рынку";
+        } else {
+            btn.innerText = "Отправить лимитный ордер";
+        }
+    }
+
+    async function placeOrder() {
+        const side = document.getElementById('side').value;
+        const type = document.getElementById('order-type').value;
+        const amount = parseFloat(document.getElementById('amount').value);
+        let price = parseFloat(document.getElementById('price').value) || 0;
+        let stop_price = parseFloat(document.getElementById('stop_price').value) || 0;
+
+        if (isNaN(amount) || amount <= 0) {
+            alert("Введите корректное количество");
+            return;
+        }
+
+        const res = await fetch(`${API_URL}/order`, {
+            method: "POST", 
+            headers: { 
+                "Content-Type": "application/json", 
+                "Authorization": "Bearer " + token 
+            },
+            body: JSON.stringify({ 
+                side, 
+                type, 
+                price, 
+                amount, 
+                stop_price 
+            })
+        });
+
+        if (res.ok) { 
+            alert("Ордер успешно отправлен!");
+            document.getElementById('amount').value = "";
+            document.getElementById('stop_price').value = "";
+            updateAll(); 
+        } else { 
+            const d = await res.json();
+            alert("Ошибка: " + d.error); 
+        }
+    }
+
+    // --- ОСТАЛЬНЫЕ ФУНКЦИИ (БЕЗ ИЗМЕНЕНИЙ) ---
+
+    async function login() {
+        const email = document.getElementById('email').value;
+        const password = document.getElementById('password').value;
+        const res = await fetch(`${API_URL}/login`, {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, password })
+        });
+        const data = await res.json();
+        if (res.ok) { token = data.token; localStorage.setItem("apex_token", token); showTradeInterface(); }
+        else { document.getElementById('login-msg').innerText = data.error; }
+    }
+
+    function showTradeInterface() {
+        document.getElementById('auth-section').style.display = 'none';
+        document.getElementById('trade-section').style.display = 'block';
+        document.getElementById('logout-btn').style.display = 'block';
+        setTimeout(() => { initChart(); updateAll(); connectWebSocket(); handleTypeChange(); }, 100);
+    }
+
+    function logout() { localStorage.removeItem("apex_token"); location.reload(); }
+
+    async function updateBalance() {
+        const res = await fetch(`${API_URL}/balance`, { headers: { "Authorization": "Bearer " + token } });
+        if(res.ok) {
+            const d = await res.json();
+            document.getElementById('balance-display').innerText = `USD: ${parseFloat(d.USD).toFixed(2)} | BTC: ${parseFloat(d.BTC).toFixed(6)}`;
+        }
+    }
+
+    async function updateMyOrders() {
+        const res = await fetch(`${API_URL}/my-orders`, { headers: { "Authorization": "Bearer " + token } });
+        const data = await res.json();
+        const tbody = document.getElementById('my-orders-body');
+        tbody.innerHTML = data.length ? "" : "<tr><td colspan='4'>Нет активных ордеров</td></tr>";
+        data.forEach(o => {
+            const color = o.side === 'buy' ? '#0f0' : '#f44';
+            const priceDisplay = o.type === 'market' ? 'MARKET' : o.price;
+            const stopLabel = o.stop_price > 0 ? `<br><small style="color:yellow">Stop: ${o.stop_price}</small>` : '';
+            
+            tbody.innerHTML += `<tr>
+                <td style="color:${color}">${o.side.toUpperCase()} (${o.type})</td>
+                <td>${priceDisplay}${stopLabel}</td>
+                <td>${o.remaining_amount || o.amount}</td>
+                <td><button onclick="cancelOrder(${o.id})" class="btn-danger">❌</button></td>
+            </tr>`;
+        });
+    }
+
+    async function cancelOrder(id) {
+        await fetch(`${API_URL}/order/${id}`, { method: "DELETE", headers: { "Authorization": "Bearer " + token } });
+        updateAll();
+    }
+
+    async function deposit(cur, amt) {
+        await fetch(`${API_URL}/deposit`, {
+            method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+            body: JSON.stringify({ currency: cur, amount: amt })
+        }); 
+        updateBalance();
+    }
+
+    function calculateFee() {
+        const amount = parseFloat(document.getElementById('amount').value);
+        const feeElement = document.getElementById('fee-amount');
+        if (!isNaN(amount) && amount > 0) {
+            feeElement.innerText = (amount * 0.001).toFixed(8);
+        } else { feeElement.innerText = "0.00000000"; }
+    }
+
+    function initChart() {
+        const container = document.getElementById('chart-container');
+        if (!container || chart) return;
+        chart = LightweightCharts.createChart(container, {
+            layout: { background: { color: '#131722' }, textColor: '#d1d4dc' },
+            grid: { vertLines: { color: '#2B2B43' }, horzLines: { color: '#2B2B43' } },
+            timeScale: { timeVisible: true }
+        });
+        candleSeries = chart.addCandlestickSeries({ upColor: '#26a69a', downColor: '#ef5350' });
+        loadCandles();
+    }
+
+    async function loadCandles() {
+        const res = await fetch(`${API_URL}/candles`);
+        const data = await res.json();
+        if (data && data.length > 0) {
+            const candles = data.map(c => ({ 
+                time: c.time, 
+                open: parseFloat(c.open), 
+                high: parseFloat(c.high), 
+                low: parseFloat(c.low), 
+                close: parseFloat(c.close) 
+            }));
+            candleSeries.setData(candles);
+        }
+    }
+
+    function connectWebSocket() {
+        socket = new WebSocket(WS_URL);
+        socket.onmessage = (e) => {
+            const data = JSON.parse(e.data);
+            if (data.type === 'trade') {
+                const price = parseFloat(data.price);
+                const amount = parseFloat(data.amount);
+                const row = `<tr><td style="color:#ffc107">${price.toFixed(2)}</td><td>${amount.toFixed(4)}</td></tr>`;
+                document.getElementById('trades-body').insertAdjacentHTML('afterbegin', row);
+            }
+            if (data.type === 'orderbook') {
+                renderTable('bids-table', data.bids, true);
+                renderTable('asks-table', data.asks, false);
+                updateMyOrders();
+                updateBalance();
+            }
+        };
+    }
+
+    function updateAll() { updateBalance(); updateOrderBook(); updateMyOrders(); }
+
+    async function updateOrderBook() {
+        const res = await fetch(`${API_URL}/orderbook`);
+        const data = await res.json();
+        renderTable('bids-table', data.bids, true);
+        renderTable('asks-table', data.asks, false);
+    }
+
+    function renderTable(id, orders, isBuy) {
+        const t = document.getElementById(id);
+        if (!orders) return;
+        t.innerHTML = orders.slice(0, 10).map(o => `<tr><td style="color:${isBuy?'#0f0':'#f44'}">${parseFloat(o.price).toFixed(2)}</td><td>${parseFloat(o.amount).toFixed(4)}</td></tr>`).join('');
+    }
+</script>
+</body>
+</html>
